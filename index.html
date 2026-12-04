@@ -311,6 +311,7 @@ td{font-size:13.5px!important;border-color:#e6f0f7!important}
 .reason-matrix th:first-child,.reason-matrix td:first-child{text-align:right!important}
 .reason-matrix td.muted0{color:#9aaab5}.reason-matrix small{color:#6b7c88;font-size:11px}
 .reason-matrix tfoot th{background:#eaf4fb!important;color:#15508a!important}
+.att-hint{margin-top:6px;font-size:13px;color:#15508a;background:#fff8e1;border:1px solid #f2d68a;border-radius:6px;padding:6px 10px;line-height:1.5}.att-hint .en{color:#5b6b85}
 </style>
 </head>
 <body>
@@ -942,7 +943,7 @@ function renderLeader(){
       <div class="request-head"><b>${escapeHtml(r.id)}</b><span>${statusBadges(r)} ${requestTimeHtml(r)}</span></div>
       <div class="request-meta"><b>اسم المريض:</b> ${escapeHtml(r.patientName)}<br><b>رقم الهوية/السجل:</b> ${escapeHtml(r.patientId)}<br>${phoneLine(r)}<b>المسار:</b> ${escapeHtml(r.pathway)}</div>
       <label>المرفقات <span class="en">Attachments</span></label>
-      <div class="notice">${attachmentHtml(r.attachments)}</div>
+      <div class="notice">${attachmentHtml(r.attachments)}</div>${(r.attachments).some(a=>a&&typeof a==="object")?`<div class="att-hint">اضغط «فتح» أو «تحميل» للاطلاع على التقرير الطبي<span class="en">Tap "Open" or "Download" to view the medical report</span></div>`:""}
       <label>ملاحظات التنسيق الطبي <span class="en">Medical Coordination Notes</span></label><div class="notice">${escapeHtml(r.notes)||"—"}</div>
       <div class="leader-actions"><button class="success" onclick="respond('${escapeHtml(r.id)}','available')">متوفر<span class="en" style="color:#fff">Available</span></button><button class="danger" onclick="respond('${escapeHtml(r.id)}','unavailable')">غير متوفر<span class="en" style="color:#fff">Not Available</span></button></div>
       <button class="secondary not-mine-btn" style="width:100%;margin-top:8px" onclick="returnRequestModal('${escapeHtml(r.id)}')">↺ ليس من اختصاصي — إرجاع للتنسيق<span class="en">Not my specialty</span></button>
@@ -1100,7 +1101,7 @@ function renderHospital(){
       <div class="request-meta"><b>اسم المريض:</b> ${escapeHtml(r.patientName)}<br><b>رقم الهوية/السجل:</b> ${escapeHtml(r.patientId)}<br>${phoneLine(r)}<b>المسار:</b> ${escapeHtml(r.pathway)}</div>
       <label>إفادة قائد المسار</label><div class="notice"><b>متوفر</b> — ${escapeHtml(r.respondedBy||"")}<br>${escapeHtml(r.responseNotes)||"—"}</div>
       ${r.hospitalNotes?`<label>ملاحظات التنسيق الطبي بالإدارة التنفيذية</label><div class="notice">${escapeHtml(r.hospitalNotes)}</div>`:""}
-      <label>التقرير والمرفقات <span class="en">Attachments</span></label><div class="notice">${attachmentHtml([...r.attachments,...r.hospitalAttachments])}</div>
+      <label>التقرير والمرفقات <span class="en">Attachments</span></label><div class="notice">${attachmentHtml([...r.attachments,...r.hospitalAttachments])}</div>${([...r.attachments,...r.hospitalAttachments]).some(a=>a&&typeof a==="object")?`<div class="att-hint">اضغط «فتح» أو «تحميل» للاطلاع على التقرير الطبي<span class="en">Tap "Open" or "Download" to view the medical report</span></div>`:""}
       <div class="leader-actions"><button class="success" onclick="appointmentModal('${escapeHtml(r.id)}')">📎 إرفاق الموعد<span class="en" style="color:#fff">Attach appointment</span></button><button class="danger" onclick="hospitalFailModal('${escapeHtml(r.id)}')">تعذّر إعطاء موعد<span class="en" style="color:#fff">Cannot schedule</span></button></div>
     </div>`).join(""):`<div class="card">لا توجد طلبات بانتظار الموعد.<span class="en">No pending appointment requests.</span></div>`;
   const doneHtml=done.length?`<div class="card"><h3 style="margin-top:0">آخر الطلبات المنتهية <span class="en">Recently completed</span></h3>${done.map(r=>`<div class="done-row"><span><b>${escapeHtml(r.id)}</b> — ${escapeHtml(r.patientName)}</span><span>${statusBadges(r)}${r.status==="appointment_set"&&r.appointmentFile?` <button class="smallbtn" data-key="${escapeHtml(r.appointmentFile.path)}" onclick="openAttachment(this.dataset.key)">📄 الموعد</button>`:""}</span></div>`).join("")}</div>`:"";
