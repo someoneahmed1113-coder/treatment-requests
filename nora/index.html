@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>نورا | تجمع الحدود الشمالية الصحي</title>
+<style>
+@font-face{font-family:"Janna LT";src:url("../fonts/JannaLT-Regular.ttf") format("truetype");font-weight:400;font-display:swap}
+@font-face{font-family:"Janna LT";src:url("../fonts/JannaLT-Bold.ttf") format("truetype");font-weight:700;font-display:swap}
+:root{--navy:#15508a;--blue:#1691d0;--teal:#057590;--sky:#2fa9e0;--bg:#f4fafd;--ink:#1d2b3a;--mute:#52606e;--line:#d6e9f5;--tint:#eaf4fb}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg)}
+body{color:var(--ink);font:16px/1.6 "Janna LT",Tahoma,"Segoe UI",sans-serif;min-height:100vh;display:flex;flex-direction:column}
+.en{display:block;font-size:12px;color:var(--mute);font-weight:400;line-height:1.4}
+header{position:relative;overflow:hidden;background:var(--navy);color:#fff;padding:22px max(5vw,18px) 34px}
+header .wave{position:absolute;inset:auto 0 -50px 0;height:150px;background:url("../img/wave-white.png") center/cover no-repeat;opacity:.18;pointer-events:none}
+.top{position:relative;max-width:1000px;margin:0 auto}
+.top img{height:44px;width:auto;display:block}
+h1{margin:18px 0 0;font-size:clamp(40px,7vw,60px);line-height:1.1;font-weight:700}
+.sub{margin:6px 0 0;font-size:16px;color:#dceffa}
+.sub .en{color:#b9daf0;font-size:13px}
+main{flex:1;width:100%;max-width:1000px;margin:-14px auto 0;padding:0 max(5vw,18px) 30px;position:relative}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.card{background:#fff;border:1px solid var(--line);border-top:4px solid var(--c);border-radius:0 0 12px 12px;padding:22px 22px 20px;display:flex;flex-direction:column;gap:6px;text-decoration:none;color:inherit;transition:border-color .15s,transform .15s}
+.card:hover{border-color:var(--c);border-top-color:var(--c)}
+.card:focus-visible{outline:3px solid var(--sky);outline-offset:3px}
+.ic{width:46px;height:46px;border-radius:10px;display:grid;place-items:center;background:var(--t);color:var(--c);margin-bottom:6px}
+.ic svg{width:26px;height:26px}
+.card h2{margin:0;font-size:21px;line-height:1.35;color:var(--navy)}
+.card h2 .en{margin-top:2px}
+.path{margin-top:8px;font-size:14px;color:var(--ink)}
+.path b{color:var(--c)}
+.who{font-size:14px;color:var(--mute);border-top:1px solid #e7f0f7;padding-top:10px;margin-top:6px}
+.go{margin-top:auto;padding-top:14px}
+.go span{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border-radius:8px;background:var(--navy);color:#fff;font-weight:700;font-size:16px}
+.go small{font-weight:400;opacity:.8;font-size:12px}
+.note{display:flex;align-items:center;gap:8px;justify-content:center;margin:18px 0 0;font-size:13.5px;color:var(--mute);text-align:center}
+.note svg{width:16px;height:16px;flex:none;color:var(--navy)}
+footer{border-top:1px solid var(--line);text-align:center;font-size:13px;color:var(--mute);padding:20px 16px;line-height:1.9}
+footer a{color:var(--navy);font-weight:700;direction:ltr;unicode-bidi:isolate}
+@media(max-width:720px){.note{flex-wrap:wrap}.note .en{display:block!important;width:100%;margin:0!important}.cards{grid-template-columns:1fr}.card{padding:18px}header{padding-bottom:30px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wave" aria-hidden="true"></div>
+  <div class="top">
+    <img src="../img/logo-white.png" alt="تجمع الحدود الشمالية الصحي — Northern Borders Health Cluster">
+    <h1>نورا</h1>
+    <p class="sub">منصة الإحالات والطلبات الطبية — تجمع الحدود الشمالية الصحي<span class="en">Nora — Referrals & medical requests platform, Northern Borders Health Cluster</span></p>
+  </div>
+</header>
+
+<main>
+  <div class="cards">
+    <a class="card" style="--c:#057590;--t:#e3f3f6" href="https://claude.ai/artifact/6AgMyYm2C5DgutjCUP176T">
+      <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V8l7-4 7 4v13"/><path d="M10 21v-4h4v4"/><path d="M12 9v4M10 11h4"/></svg></div>
+      <h2>الإحالات من المنشآت الصحية خارج التجمع<span class="en">Referrals from health facilities outside the cluster</span></h2>
+      <div class="path">المسارات المتاحة: <b>الحمل عالي الخطورة</b><span class="en">Available pathways: High-risk pregnancy</span></div>
+      <div class="who">للمستوصفات والمنشآت الصحية الخاصة · الكير لينك · الإدارة<span class="en">For private clinics and facilities, Care Link and management</span></div>
+      <div class="go"><span>دخول <small>Sign in</small></span></div>
+    </a>
+    <a class="card" style="--c:#1691d0;--t:#e6f3fb" href="../">
+      <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 10h6M9 14h6M9 18h4"/></svg></div>
+      <h2>دراسة طلبات العلاج من الهيئة الطبية<span class="en">Treatment requests from the Medical Commission</span></h2>
+      <div class="who">للتنسيق الطبي بالإدارة التنفيذية · قادة المسارات · التنسيق الطبي بالمنشآت<span class="en">For executive medical coordination, pathway leaders and facility coordination</span></div>
+      <div class="go"><span>دخول <small>Sign in</small></span></div>
+    </a>
+  </div>
+  <p class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>كل منصة لها حساباتها وبياناتها المستقلة<span class="en" style="display:inline;margin-inline-start:6px">· Each platform has its own accounts and data</span></p>
+</main>
+
+<footer>
+  الدعم الفني والاستفسارات: <a href="mailto:aralenezi@moh.gov.sa">aralenezi@moh.gov.sa</a><br>
+  فكرة وتطوير: أحمد رفاع — إدارة المستشفيات، تجمع الحدود الشمالية الصحي
+  <span class="en">Concept & development: Ahmed Rifaa — Hospital Administration, Northern Borders Health Cluster</span>
+</footer>
+</body>
+</html>
