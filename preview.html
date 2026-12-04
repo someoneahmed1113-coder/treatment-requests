@@ -686,6 +686,20 @@ function changeMyPasswordModal(forced){
   modalBox.innerHTML=`<h3>${forced?"تغيير كلمة المرور المؤقتة":"تغيير كلمة المرور"}</h3>${forced?'<div class="notice">هذه أول مرة تدخل بكلمة مرور مؤقتة. اختر كلمة مرور خاصة بك للمتابعة.</div>':""}<label>كلمة المرور الجديدة *</label><input id="myPass1" type="password" autocomplete="new-password"><label>تأكيد كلمة المرور *</label><input id="myPass2" type="password" autocomplete="new-password"><div class="en">8 أحرف على الأقل</div>${forced?'<button class="primary" style="width:100%;margin-top:12px" onclick="saveMyPassword(true)">حفظ كلمة المرور</button>':formActions("حفظ كلمة المرور","primary","saveMyPassword(false)")}`;
   modal.dataset.locked=forced?"1":"";
   openModal();
+  ["myPass1","myPass2"].forEach(id=>noBrowserPassword($(id)));
+}
+/* New-password boxes are masked text boxes, so Chrome does not pop up its "strong password" suggestion.
+   After a successful change we offer the browser to save the password the user chose (saveChosenPassword). */
+function saveChosenPassword(pw){
+  try{ if(window.PasswordCredential && navigator.credentials && STATE.me?.username)
+    navigator.credentials.store(new PasswordCredential({id:STATE.me.username,password:pw,name:STATE.me.name||STATE.me.username})).catch(()=>{});
+  }catch(e){}
+}
+function noBrowserPassword(el){
+  if(!el) return;
+  ["autocomplete","off","autocorrect","off","autocapitalize","none","spellcheck","false","data-lpignore","true","data-1p-ignore","true","data-form-type","other"]
+    .reduce((k,v,i,a)=>{ if(i%2) el.setAttribute(a[i-1],v); return k; },0);
+  if(window.CSS && CSS.supports && CSS.supports("-webkit-text-security","disc")){ el.type="text"; el.style.webkitTextSecurity="disc"; el.classList.add("masked"); }
 }
 async function saveMyPassword(forced){
   const a=$("myPass1").value, b=$("myPass2").value;
@@ -694,6 +708,7 @@ async function saveMyPassword(forced){
   const {error}=await supabaseClient.auth.updateUser({password:a});
   if(error){alert("تعذر تغيير كلمة المرور: "+errText(error));return}
   await supabaseClient.rpc("password_changed");
+  saveChosenPassword(a);
   STATE.me.mustChange=false; modal.dataset.locked=""; closeModal();
   alert("تم تغيير كلمة المرور بنجاح.");
 }
