@@ -1512,79 +1512,194 @@ setInterval(async()=>{
 },15000);
 </script>
 <script>
-/* Self-contained Arabic PDF print view. Uses the currently filtered, role-scoped data. */
+/* Statistical report (NBHC identity, Tufte-style): one self-contained HTML page for print / Save as PDF.
+   All figures are computed here from the role-scoped, filtered rows. */
 function buildPrintableReport(rows, options){
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const now=options.now||Date.now(), limit=options.slaHours||24;
-  const hour=r=>{const n=(Number(r.responseAt)-Number(r.createdAt))/3600000;return r.responseAt&&Number.isFinite(n)&&n>=0?n:null};
-  const replied=r=>['available','unavailable'].includes(r.status);
-  const late=r=>r.status==='pending'&&now-Number(r.createdAt)>limit*3600000;
-  const hours=rows.filter(replied).map(hour).filter(x=>x!==null).sort((a,b)=>a-b);
-  const total=rows.length,pending=rows.filter(r=>r.status==='pending'),overdue=pending.filter(late);
-  const av=rows.filter(r=>r.status==='available').length,un=rows.filter(r=>r.status==='unavailable').length,can=rows.filter(r=>r.status==='cancelled').length,ret=rows.filter(r=>r.status==='returned').length;
-  const other=total-pending.length-av-un-can-ret,within=hours.filter(h=>h<=limit).length;
-  const avg=hours.length?hours.reduce((a,b)=>a+b,0)/hours.length:null;
-  const mid=hours.length?hours.length%2?hours[Math.floor(hours.length/2)]:(hours[hours.length/2-1]+hours[hours.length/2])/2:null;
+  const okImg=v=>typeof v==='string'&&/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=\s]+$/.test(v)?v:'';
+  const now=options.now||Date.now(), limit=options.slaHours||24, HL=48;
+  const C={navy:'#15508A',blue:'#1691D0',sky:'#2FA9E0',ink:'#283A83',good:'#48AD48',watch:'#F2A900',bad:'#D64545',gray:'#A09EA4'};
+  const n1=n=>n===null||!Number.isFinite(n)?'—':n.toFixed(1);
   const pct=(n,d)=>d?(n/d*100).toFixed(1)+'%':'—';
-  const n1=n=>n===null?'—':n.toFixed(1);
+  const pv=(n,d)=>d?n/d*100:null;
   const date=v=>Number.isFinite(Number(v))?new Date(Number(v)).toLocaleDateString('en-GB',{timeZone:'Asia/Riyadh'}):'—';
-  const states=[{key:'pending',label:'بانتظار الإفادة',n:pending.length,color:'#d69416'},{key:'available',label:'متوفر',n:av,color:'#23885b'},{key:'unavailable',label:'غير متوفر',n:un,color:'#c34d51'},{key:'cancelled',label:'ملغى',n:can,color:'#7c8a98'}];
-  if(ret)states.push({key:'returned',label:'مُعاد للتوجيه',n:ret,color:'#7754c8'});if(other)states.push({key:'other',label:'حالات أخرى',n:other,color:'#9aa5ad'});
-  const map=Object.fromEntries(states.map(s=>[s.key,s]));
-  const badge=r=>{const s=map[r.status]||{label:r.status||'غير محدد',color:'#7663ab'};return `<span class="pill ${esc(r.status)}">${esc(s.label)}</span>${late(r)?'<span class="pill overdue">متأخر</span>':''}`};
+
+  /* ---------- metrics ---------- */
+  const calc=rs=>{
+    const hour=r=>{const n=(Number(r.responseAt)-Number(r.createdAt))/3600000;return r.responseAt&&Number.isFinite(n)&&n>=0?n:null};
+    const replied=rs.filter(r=>['available','unavailable'].includes(r.status));
+    const hours=replied.map(hour).filter(x=>x!==null);
+    const av=rs.filter(r=>r.status==='available').length, un=rs.filter(r=>r.status==='unavailable').length;
+    const pending=rs.filter(r=>r.status==='pending'), late=pending.filter(r=>now-Number(r.createdAt)>limit*3600000);
+    return {total:rs.length,replied:replied.length,hours,within:hours.filter(h=>h<=limit).length,
+      avg:hours.length?hours.reduce((a,b)=>a+b,0)/hours.length:null,
+      med:hours.length?(()=>{const a=[...hours].sort((x,y)=>x-y),m=Math.floor(a.length/2);return a.length%2?a[m]:(a[m-1]+a[m])/2})():null,
+      av,un,pending:pending.length,late:late.length,lateRows:late,
+      cancelled:rs.filter(r=>r.status==='cancelled').length,returned:rs.filter(r=>r.status==='returned'||r.returnedFrom).length,hour};
+  };
+  const M=calc(rows), P=options.prevRows?calc(options.prevRows):null;
+  const slaNow=pv(M.within,M.hours.length), availNow=pv(M.av,M.av+M.un);
+  const slaPrev=P?pv(P.within,P.hours.length):null, availPrev=P?pv(P.av,P.av+P.un):null;
+
+  /* ---------- pathways ---------- */
   const names=[...new Set(rows.map(r=>r.pathway||'غير محدد'))];
-  const stats=names.map(name=>{const a=rows.filter(r=>(r.pathway||'غير محدد')===name),h=a.filter(replied).map(hour).filter(x=>x!==null);return {name,total:a.length,replies:a.filter(replied).length,pending:a.filter(r=>r.status==='pending').length,late:a.filter(late).length,avg:h.length?h.reduce((a,b)=>a+b,0)/h.length:null,sla:pct(h.filter(x=>x<=limit).length,h.length),available:a.filter(r=>r.status==='available').length,unavailable:a.filter(r=>r.status==='unavailable').length}}).sort((a,b)=>b.total-a.total);
-  const metric=(label,value,detail,color='')=>`<div class="metric ${color}"><div>${label}</div><strong>${value}</strong><small>${detail}</small></div>`;
-  let offset=0;
-  const circles=states.map(s=>{const circumference=2*Math.PI*55;const len=total?s.n/total*circumference:0;const svg=`<circle cx="75" cy="75" r="55" fill="none" stroke="${s.color}" stroke-width="19" stroke-dasharray="${len} ${circumference-len}" stroke-dashoffset="${-offset}" transform="rotate(-90 75 75)"/>`;offset+=len;return svg}).join('');
-  const donut=`<svg viewBox="0 0 150 150" width="130" height="130" role="img" aria-label="توزيع حالات الطلبات"><circle cx="75" cy="75" r="55" fill="none" stroke="#edf2f5" stroke-width="19"/>${circles}<text x="75" y="81" text-anchor="middle" font-family="Arial" font-size="27" font-weight="bold" fill="#103f53">${total}</text></svg>`;
-  const ages=[['أقل من 8 ساعات',0,8],['من 8 إلى أقل من 12',8,12],['من 12 إلى 24 ساعة',12,24],['أكثر من 24 ساعة',24,Infinity]].map(([label,lo,hi],i)=>({label,n:pending.filter(r=>{const h=(now-r.createdAt)/3600000;return i===3?h>24:i===2?h>=12&&h<=24:h>=lo&&h<hi}).length,color:['#23885b','#3299b0','#d69416','#c34d51'][i]}));
-  const bar=(label,value,max,color,unit='')=>`<div class="bar-row"><div class="bar-label"><span>${esc(label)}</span><b>${value===null?'—':esc(value)+unit}</b></div><div class="track"><div style="width:${value===null||!max?0:Math.max(0,Math.min(100,Number(value)/max*100))}%;background:${color}"></div></div></div>`;
-  const tally=status=>{const m=new Map();rows.filter(r=>r.status===status).forEach(r=>{const label=(status==='unavailable'?r.unavailabilityReason:r.cancelReason)||'لم يُسجل سبب';m.set(label,(m.get(label)||0)+1)});return [...m].sort((a,b)=>b[1]-a[1])};
-  const reasonTable=(status,title)=>{const data=tally(status);return `<h3>${title}</h3>${data.length?`<table><thead><tr><th>السبب</th><th>العدد</th><th>النسبة</th></tr></thead><tbody>${data.map(([k,n])=>`<tr><td>${esc(k)}</td><td>${n}</td><td>${pct(n,status==='unavailable'?un:can)}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">لا توجد حالات ضمن النطاق المحدد.</p>'}`};
-  const logo=typeof options.logo==='string'&&/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=\s]+$/.test(options.logo)?options.logo:'';
-  const head=(section)=>`<header>${logo?`<img src="${logo}" alt="شعار تجمع الحدود الشمالية الصحي">`:''}<div><b>تجمع الحدود الشمالية الصحي</b><small>إدارة المستشفيات · بوابة إفادات طلبات العلاج</small></div><span class="section-label">${section}</span></header>`;
-  const period=(options.from||'بداية السجل')+' إلى '+(options.to||'آخر البيانات');
-  const scope=`الفترة: ${esc(period)} &nbsp; | &nbsp; المسار: ${esc(options.pathway==='all'?'جميع المسارات':options.pathway)}<br>إعداد: ${esc(options.preparedBy||'مستخدم المنصة')} &nbsp; | &nbsp; تاريخ التصدير: ${esc(new Date(now).toLocaleString('ar-SA',{timeZone:'Asia/Riyadh',calendar:'gregory'}))}`;
-  const invalidTimes=av+un-hours.length;
-  const insight=total?`بلغ إجمالي الطلبات <b>${total}</b> طلبًا؛ تمت الإفادة على <b>${av+un}</b> منها (${pct(av+un,total)})، وما زال <b>${pending.length}</b> بانتظار الإفادة، منها <b class="red">${overdue.length}</b> تجاوزت ${limit} ساعة. ${hours.length?`بلغ متوسط الاستجابة <b>${n1(avg)} ساعة</b>، والالتزام بالرد خلال ${limit} ساعة <b>${pct(within,hours.length)}</b>.`:''}`:'لا توجد طلبات مطابقة للفلاتر المختارة.';
-  const RM=options.reasonMatrix;
-  const reasonMatrixPdf=RM&&RM.rows.length?`<h3>أسباب عدم التوفر حسب المسار</h3><table><thead><tr><th>المسار</th>${RM.cols.map(c=>`<th>${esc(c)}</th>`).join('')}<th>الإجمالي</th></tr></thead><tbody>${RM.rows.map(r=>`<tr><td><b>${esc(r.name)}</b></td>${r.c.map(n=>`<td>${n?n+' ('+Math.round(n/r.total*100)+'%)':'—'}</td>`).join('')}<td><b>${r.total}</b></td></tr>`).join('')}<tr><td><b>الإجمالي</b></td>${RM.tot.map(n=>`<td><b>${n}</b></td>`).join('')}<td><b>${RM.total}</b></td></tr></tbody></table>`:'';
-  const hosp=options.hospitals&&options.hospitals.hstats&&options.hospitals.hstats.length?options.hospitals:null;
-  const hospSection=hosp?(()=>{const H=hosp.hstats,sum=k=>H.reduce((a,x)=>a+x[k],0),sent=sum('total'),set=sum('set'),fail=sum('failed'),wd=sum('withdrawn'),open=sum('open'),lateH=sum('late');
-    const fr=Object.entries(hosp.fr||{}).sort((a,b)=>b[1]-a[1]);
-    return `<section class="new-page">${head('03 / أداء المستشفيات')}<h2>أداء المستشفيات في إعطاء المواعيد</h2>
-    <div class="kpis">${metric('أُرسل للمستشفيات',sent,'إجمالي مرات الإرسال')}${metric('تم تحديد الموعد',set,pct(set,sent)+' من المرسل','success')}${metric('تعذّر الموعد',fail,pct(fail,sent)+' من المرسل','danger')}${metric('سُحب من المستشفى',wd,'بقرار التنسيق الطبي')}${metric('بانتظار الموعد',open,lateH+' متجاوز 48 ساعة',lateH?'danger':'')}</div>
-    <table><thead><tr><th style="width:26%">المستشفى</th><th>أُرسل</th><th>تم الموعد</th><th>تعذّر</th><th>سُحب منه</th><th>بانتظار</th><th>&gt;48س</th><th>متوسط / س</th><th>الالتزام 48س</th></tr></thead><tbody>${H.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${x.total}</td><td>${x.set}</td><td class="${x.failed?'red':''}">${x.failed}</td><td class="${x.withdrawn?'red':''}">${x.withdrawn}</td><td>${x.open}</td><td class="${x.late?'red':''}">${x.late}</td><td>${x.avg===null?'—':x.avg.toFixed(1)}</td><td>${x.within===null?'—':x.within.toFixed(0)+'%'}</td></tr>`).join('')}</tbody></table>
-    <div class="two chart-block"><div><h3>المواعيد المحددة حسب المستشفى</h3>${H.map(x=>bar(x.name,x.set,Math.max(1,...H.map(y=>y.total)),'#23885b')).join('')}</div><div><h3>متوسط زمن إرفاق الموعد (ساعة)</h3>${H.map(x=>bar(x.name,x.avg===null?null:x.avg.toFixed(1),Math.max(1,...H.map(y=>y.avg||0)),x.avg>48?'#c34d51':'#239ba8',' س')).join('')}</div></div>
-    <h3>أسباب تعذّر المواعيد</h3>${fr.length?`<table><thead><tr><th>السبب</th><th>العدد</th><th>النسبة</th></tr></thead><tbody>${fr.map(([k,n])=>`<tr><td>${esc(k)}</td><td>${n}</td><td>${pct(n,fail)}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">لا توجد حالات تعذّر ضمن النطاق المحدد.</p>'}
-    <p class="footnote">الأعداد محسوبة من سجل العمليات: يبقى التعذّر والسحب مسجلًا على المستشفى حتى لو انتقل الطلب لمستشفى آخر. المهلة 48 ساعة من وصول الطلب للمستشفى.</p></section>`;})():'';
-  return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>تقرير طلبات العلاج - ${esc(options.to||date(now).replaceAll('/','-'))}</title><style>
-  @page{size:A4 portrait;margin:13mm 12mm 16mm;@bottom-center{content:"بوابة إفادات طلبات العلاج  |  " counter(page) " / " counter(pages);font-family:Arial,sans-serif;font-size:9px;color:#6b7f8c}}
-  *{box-sizing:border-box}body{margin:0;color:#193d4d;background:#eaf0f3;font:12px/1.75 Tahoma,Arial,sans-serif}main{max-width:900px;margin:22px auto;background:white;padding:34px}.toolbar{position:sticky;top:0;background:#103f53;color:white;padding:12px 20px;text-align:center;z-index:2}.toolbar button{background:#1da3a7;color:white;border:0;border-radius:7px;padding:9px 22px;font:700 14px Tahoma;cursor:pointer}.toolbar small{display:block;margin-top:4px}header{display:flex;align-items:center;gap:14px;padding-bottom:12px;border-bottom:2px solid #22a5ac;margin-bottom:18px}header img{width:86px;height:62px;object-fit:contain}header b{font-size:15px}header small{display:block;color:#6b808a;font-size:10px}.section-label{margin-right:auto;color:#69818c;font-size:10px}h1{font-size:27px;line-height:1.45;margin:8px 0;color:#103f53}h2{font-size:20px;margin:0 0 12px}h3{font-size:14px;margin:15px 0 9px;break-after:avoid}p{margin:6px 0}.subtitle{color:#78909b;letter-spacing:1px;font:11px Arial}.scope{padding:10px 14px;background:#f1f7f8;border-radius:8px;color:#56707c;font-size:10px;margin:13px 0}.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:17px 0}.metric{border:1px solid #e0e9ed;border-top:3px solid #249ca5;border-radius:9px;padding:11px 10px;background:#f8fbfc;break-inside:avoid}.metric>div{font-size:10px;min-height:18px}.metric strong{display:block;font:700 26px/1.6 Arial;color:#103f53}.metric small{font-size:9px;color:#6f828d}.metric.danger{border-top-color:#c34d51}.metric.danger strong,.red{color:#b03239}.metric.success{border-top-color:#23885b}.insight{background:#eef7f8;border-right:4px solid #249ca5;padding:12px 14px;border-radius:7px;margin:15px 0;font-size:12px}.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}.panel{border:1px solid #e0e9ed;border-radius:10px;padding:13px;break-inside:avoid}.panel h3{margin-top:0}.dist{text-align:center}.dist svg{display:block;margin:0 auto 8px;max-width:100%}.legend{display:grid;grid-template-columns:1fr 1fr;gap:2px 12px;text-align:right}.legend p{display:flex;align-items:center;gap:7px;font-size:9px}.legend i{width:8px;height:8px;border-radius:50%;display:inline-block}.legend b{margin-right:auto}.bar-row{margin:10px 0;break-inside:avoid}.bar-label{display:flex;justify-content:space-between;gap:10px;font-size:10px;margin-bottom:4px}.track{height:8px;background:#eef2f5;border-radius:8px;overflow:hidden}.track>div{height:100%;border-radius:8px}.notes{color:#6a7e89;font-size:9px;padding-top:12px}.new-page{break-before:page;margin-top:32px}table{width:100%;border-collapse:collapse;font-size:10px;table-layout:fixed}thead{display:table-header-group}th{background:#eaf3f6;color:#17475b;font-size:9px;text-align:right;padding:9px 6px;border-bottom:1px solid #cfe0e6}td{padding:8px 6px;border-bottom:1px solid #e5edf1;vertical-align:top;overflow-wrap:anywhere}tr{break-inside:avoid}tbody tr:nth-child(even){background:#fafcfd}.pill{display:inline-block;border-radius:6px;padding:3px 7px;margin:1px;font-size:9px;font-weight:bold;background:#edf0f3;color:#536777;white-space:nowrap}.pending{background:#fff1cf;color:#855800}.available{background:#e1f2e7;color:#17683b}.unavailable,.overdue{background:#fde6e7;color:#a12630}.cancelled{background:#e9edf0;color:#526574}tr.late-row{background:#fff4f4!important}.empty{text-align:center;padding:20px;color:#78909b}.detail-table th:nth-child(1){width:17%}.detail-table th:nth-child(2){width:14%}.detail-table th:nth-child(3){width:12%}.detail-table th:nth-child(4){width:20%}.detail-table th:nth-child(5){width:13%}.detail-table th:nth-child(6){width:24%}.chart-block{break-inside:avoid}.footnote{color:#718692;font-size:9px;margin:10px 0} @media print{body{background:white}main{margin:0;padding:0;max-width:none}.toolbar{display:none}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.new-page{margin-top:0}header{break-inside:avoid}} @media screen and (max-width:650px){main{padding:15px;margin:0;min-width:660px}.toolbar{text-align:right}}
-  </style></head><body><div class="toolbar"><button id="saveReportPdf" type="button">حفظ PDF / طباعة</button><small>اختر «حفظ بتنسيق PDF» في نافذة الطباعة، وأوقف رؤوس وتذييلات المتصفح إن ظهرت.</small></div><main>
-  ${head('01 / الملخص التنفيذي')}<div class="subtitle">TREATMENT REQUESTS · PERFORMANCE REPORT</div><h1>تقرير إفادات طلبات العلاج</h1><p>ملخص الأداء والمتابعة التشغيلية</p><div class="scope">${scope}</div>
-  <div class="kpis">${metric('إجمالي الطلبات',total,'ضمن نطاق التقرير')}${metric('تمت الإفادة',av+un,pct(av+un,total)+' من الإجمالي','success')}${metric('بانتظار الإفادة',pending.length,'تشمل الطلبات المتأخرة')}${metric('متأخر أكثر من '+limit+' ساعة',overdue.length,'طلبات مفتوحة تتطلب متابعة','danger')}${metric('الالتزام خلال '+limit+' ساعة',pct(within,hours.length),within+' من '+hours.length+' إفادة قابلة للقياس')}${metric('متوسط الاستجابة',n1(avg),'ساعة · الوسيط: '+n1(mid))}${metric('نسبة توفر الخدمة',pct(av,av+un),av+' متوفر / '+un+' غير متوفر','success')}${metric('الطلبات الملغاة',can,pct(can,total)+' من الإجمالي')}</div>
-  <div class="insight">${insight}</div><div class="two"><div class="panel"><h3>توزيع حالات الطلبات</h3><div class="dist">${donut}<div class="legend">${states.map(s=>`<p><i style="background:${s.color}"></i><span>${s.label}</span><b>${s.n}</b></p>`).join('')}</div></div></div><div class="panel"><h3>أعمار الطلبات بانتظار الإفادة</h3>${ages.map(a=>bar(a.label,a.n,Math.max(1,...ages.map(x=>x.n)),a.color)).join('')}</div></div>
-  
-  <section class="new-page">${head('02 / أداء المسارات')}<h2>مقارنة أداء المسارات</h2><table><thead><tr><th style="width:20%">المسار</th><th>الطلبات</th><th>الإفادات</th><th>بانتظار</th><th>متأخر</th><th>متوفر</th><th>غير متوفر</th><th>متوسط / س</th><th>الالتزام</th></tr></thead><tbody>${stats.map(s=>`<tr><td><b>${esc(s.name)}</b></td><td>${s.total}</td><td>${s.replies}</td><td>${s.pending}</td><td class="${s.late?'red':''}">${s.late}</td><td>${s.available}</td><td>${s.unavailable}</td><td>${n1(s.avg)}</td><td>${s.sla}</td></tr>`).join('')||'<tr><td colspan="9" class="empty">لا توجد بيانات</td></tr>'}</tbody></table><p class="footnote">الالتزام: نسبة الإفادات خلال ${limit} ساعة من الإفادات ذات التوقيت الصحيح؛ «—» تعني عدم توفر بيانات قابلة للقياس.</p>
-  ${Array.from({length:Math.ceil(stats.length/7)},(_,i)=>{const part=stats.slice(i*7,(i+1)*7);return `<div class="two chart-block"><div><h3>حجم الطلبات حسب المسار${i?' (تابع)':''}</h3>${part.map(s=>bar(s.name,s.total,Math.max(1,...stats.map(x=>x.total)),'#239ba8')).join('')}</div><div><h3>متوسط الاستجابة بالساعات${i?' (تابع)':''}</h3>${part.map(s=>bar(s.name,s.avg===null?null:s.avg.toFixed(1),Math.max(1,...stats.map(x=>x.avg||0)),s.avg>limit?'#c34d51':'#23885b',' س')).join('')}</div></div>`}).join('')}
-  ${reasonTable('unavailable','أسباب عدم توفر الخدمة')}${reasonMatrixPdf}${reasonTable('cancelled','أسباب إلغاء الطلبات')}</section>
-  ${hospSection}<section class="new-page">${head((hosp?'04':'03')+' / سجل الطلبات')}<h2>تفاصيل الحالات</h2><p class="footnote">عدد الطلبات: ${total} · الأحدث أولًا · زمن الطلب المفتوح هو المدة منذ الإنشاء، وزمن الطلب المجاب هو المدة حتى الإفادة.</p><table class="detail-table"><thead><tr><th>رقم الطلب</th><th>تاريخ الإنشاء</th><th>المسار</th><th>الحالة</th><th>الزمن / ساعة</th><th>النتيجة / السبب</th></tr></thead><tbody>${[...rows].sort((a,b)=>b.createdAt-a.createdAt).map(r=>{const h=replied(r)?hour(r):r.status==='pending'?Math.max(0,(now-r.createdAt)/3600000):null;const reason=r.status==='unavailable'?(r.unavailabilityReason||'لم يُسجل سبب'):r.status==='cancelled'?(r.cancelReason||'لم يُسجل سبب'):r.status==='available'?'الخدمة متوفرة':'بانتظار الإفادة';return `<tr class="${late(r)?'late-row':''}"><td dir="ltr">${esc(r.id)}</td><td dir="ltr">${date(r.createdAt)}</td><td>${esc(r.pathway||'—')}</td><td>${badge(r)}</td><td class="${late(r)?'red':''}">${n1(h)}</td><td>${esc(reason)}</td></tr>`}).join('')||'<tr><td colspan="6" class="empty">لا توجد طلبات مطابقة للفلاتر المختارة.</td></tr>'}</tbody></table></section>
-  </main></body></html>`;
+  const stats=names.map(name=>{const a=rows.filter(r=>(r.pathway||'غير محدد')===name),m=calc(a);
+    return {name,total:a.length,replies:m.replied,pending:m.pending,late:m.late,avg:m.avg,sla:pv(m.within,m.hours.length),av:m.av,un:m.un};}).sort((a,b)=>b.total-a.total);
+  const measurable=stats.filter(s=>s.sla!==null);
+  const worst=[...measurable].sort((a,b)=>a.sla-b.sla)[0], best=[...measurable].sort((a,b)=>b.sla-a.sla)[0];
+
+  /* ---------- reasons ---------- */
+  const tally=(status,key)=>{const m=new Map();rows.filter(r=>r.status===status).forEach(r=>{const k=r[key]||'لم يُسجل سبب';m.set(k,(m.get(k)||0)+1)});return [...m].sort((a,b)=>b[1]-a[1])};
+  const unR=tally('unavailable','unavailabilityReason'), caR=tally('cancelled','cancelReason');
+  const RM=options.reasonMatrix&&options.reasonMatrix.rows&&options.reasonMatrix.rows.length?options.reasonMatrix:null;
+  const H=options.hospitals&&options.hospitals.hstats&&options.hospitals.hstats.length?options.hospitals:null;
+
+  /* ---------- small SVG helpers (direct labels, sorted, ≤3 colours) ---------- */
+  const hbars=(items,{max,unit='',color=C.blue,colorFn=null,fmt=v=>v}={})=>{
+    const mx=max??Math.max(1,...items.map(i=>i.v||0));
+    return `<div class="hb">${items.map(i=>`<div class="hb-row"><span class="hb-l">${esc(i.l)}</span><span class="hb-t"><i style="width:${i.v===null?0:Math.max(1.5,Math.min(100,i.v/mx*100))}%;background:${colorFn?colorFn(i):color}"></i></span><b class="hb-v">${i.v===null?'—':esc(fmt(i.v))+unit}</b></div>`).join('')}</div>`;
+  };
+  const delta=(cur,prev,{goodUp=true,unit='',isPct=false}={})=>{
+    if(cur===null||prev===null||prev===undefined) return '<span class="d d0">لا توجد فترة سابقة للمقارنة</span>';
+    const d=cur-prev; if(Math.abs(d)<0.05) return '<span class="d d0">● بدون تغيير عن الفترة السابقة</span>';
+    const up=d>0, good=goodUp?up:!up;
+    return `<span class="d ${good?'dg':'db'}">${up?'▲':'▼'} ${Math.abs(d).toFixed(1)}${isPct?' نقطة':unit} عن الفترة السابقة</span>`;
+  };
+  const kpi=(label,value,unit,dHtml,tone='')=>`<div class="kpi ${tone}"><div class="kl">${label}</div><div class="kv">${value}<small>${unit}</small></div>${dHtml}</div>`;
+  const statusTone=v=>v===null?'':v>=90?'tg':v>=75?'tw':'tb';
+
+  /* ---------- narrative & recommendations (rule-based, from the numbers above) ---------- */
+  const lateByPath=stats.filter(s=>s.late).sort((a,b)=>b.late-a.late);
+  const summary=[];
+  if(M.total){
+    summary.push(`استقبلت المسارات <b>${M.total}</b> طلبًا خلال الفترة${P?` (${P.total} في الفترة السابقة)`:''}، تمت الإفادة على <b>${M.replied}</b> منها (${pct(M.replied,M.total)}).`);
+    if(M.hours.length) summary.push(`بلغ الالتزام بالإفادة خلال ${limit} ساعة <b>${pct(M.within,M.hours.length)}</b> بمتوسط <b>${n1(M.avg)}</b> ساعة ووسيط ${n1(M.med)} ساعة.`);
+    if(M.av+M.un) summary.push(`توفرت الخدمة داخل التجمع في <b>${pct(M.av,M.av+M.un)}</b> من الإفادات${unR.length?`، وأكثر أسباب عدم التوفر «${esc(unR[0][0])}» (${unR[0][1]} حالة)`:''}.`);
+    if(M.pending) summary.push(`ما زال <b>${M.pending}</b> طلبًا بانتظار الإفادة، منها <b class="red">${M.late}</b> تجاوزت ${limit} ساعة${lateByPath.length?`، أغلبها في مسار ${esc(lateByPath[0].name)}`:''}.`);
+    if(H){const hs=H.hstats,sent=hs.reduce((a,x)=>a+x.total,0),set=hs.reduce((a,x)=>a+x.set,0);if(sent) summary.push(`أُرسلت <b>${sent}</b> إحالة للمستشفيات وتم تحديد موعد في <b>${set}</b> منها (${pct(set,sent)}).`);}
+  } else summary.push('لا توجد طلبات مطابقة للفلاتر المختارة.');
+  const recs=[];
+  if(M.late) recs.push(`متابعة الطلبات المتأخرة (${M.late}) مع قادة المسارات${lateByPath.length?`، بدءًا بمسار ${esc(lateByPath[0].name)} (${lateByPath[0].late})`:''}، وتطبيق التصعيد حسب المهل المعتمدة.`);
+  if(worst&&worst.sla<90) recs.push(`رفع الالتزام بالمهلة في مسار ${esc(worst.name)} (${n1(worst.sla)}%) عبر تحديد بديل للقائد في غيابه ومراجعة أسباب التأخر.`);
+  if(unR.length&&unR[0][1]>=2){const top=unR[0][0];const pathTop=RM?RM.rows.map(r=>({n:r.name,c:r.c[RM.cols.indexOf(top)]||0})).sort((a,b)=>b.c-a.c)[0]:null;
+    recs.push(`معالجة السبب الأكثر تكرارًا لعدم التوفر «${esc(top)}» (${unR[0][1]} حالة)${pathTop&&pathTop.c?`، خاصة في مسار ${esc(pathTop.n)}`:''}، ورفعه للتخطيط لسد الفجوة داخل التجمع.`);}
+  if(H){const weak=[...H.hstats].filter(x=>x.failed||x.withdrawn||x.late).sort((a,b)=>(b.failed+b.withdrawn+b.late)-(a.failed+a.withdrawn+a.late))[0];
+    if(weak) recs.push(`مراجعة أداء ${esc(weak.name)} في إعطاء المواعيد (${weak.failed} تعذّر، ${weak.withdrawn} سحب، ${weak.late} تجاوز ${HL} ساعة).`);}
+  if(M.returned) recs.push(`تقليل الطلبات المرسلة لمسار غير مختص (${M.returned}) بتحديث دليل توجيه الحالات للتنسيق الطبي.`);
+  if(!recs.length&&M.total) recs.push('الأداء ضمن المهل المعتمدة خلال الفترة؛ يُوصى بالاستمرار في المتابعة الدورية.');
+
+  /* ---------- sections ---------- */
+  const logo=okImg(options.logoWhite)||okImg(options.logo), wave=okImg(options.wave);
+  const period=(options.from||'بداية السجل')+' — '+(options.to||date(now));
+  const scopeTags=[`الفترة: ${esc(period)}`,`المسار: ${esc(options.pathway==='all'?'جميع المسارات':options.pathway)}`,'المصدر: بوابة طلبات العلاج',`إعداد: ${esc(options.preparedBy||'—')}`];
+  const band=(t,sub)=>`<div class="band">${wave?`<img class="bw" src="${wave}" alt="">`:''}<div class="bi">${logo?`<img class="bl" src="${logo}" alt="تجمع الحدود الشمالية الصحي">`:''}<div><div class="bt">${t}</div><div class="bs">${sub}</div></div></div></div>`;
+  const sec=(num,title,takeaway,body)=>`<section class="sec"><div class="sh"><span class="sn">${num}</span><div><h2>${title}</h2><p class="tk">${takeaway}</p></div></div>${body}</section>`;
+
+  const statusItems=[{l:'بانتظار الإفادة',v:M.pending,c:C.watch},{l:'متوفر',v:M.av,c:C.good},{l:'غير متوفر',v:M.un,c:C.bad},{l:'مُعاد للتوجيه',v:rows.filter(r=>r.status==='returned').length,c:C.gray},{l:'ملغى',v:M.cancelled,c:C.gray}].filter(x=>x.v).sort((a,b)=>b.v-a.v);
+  const ages=[['أقل من 8 ساعات',0,8],['8 – 12 ساعة',8,12],['12 – 24 ساعة',12,24],['أكثر من 24 ساعة',24,Infinity]].map(([l,lo,hi])=>({l,v:rows.filter(r=>r.status==='pending').filter(r=>{const h=(now-r.createdAt)/3600000;return h>=lo&&h<hi}).length,late:lo>=24}));
+
+  const page1=`${band('تقرير أداء طلبات العلاج','بوابة طلبات العلاج · الإدارة التنفيذية لتقديم الرعاية · تجمع الحدود الشمالية الصحي')}
+   <div class="tags">${scopeTags.map(t=>`<span>${t}</span>`).join('')}</div>
+   <div class="kpis">
+     ${kpi('إجمالي الطلبات',M.total,'طلب',P?delta(M.total,P.total,{goodUp:true,unit:' طلب'}).replace(/d (dg|db)/,'d d0'):'<span class="d d0">ضمن الفترة المحددة</span>')}
+     ${kpi('الالتزام بمهلة '+limit+' ساعة',slaNow===null?'—':slaNow.toFixed(1),slaNow===null?'':'%',delta(slaNow,slaPrev,{goodUp:true,isPct:true}),statusTone(slaNow))}
+     ${kpi('متوسط زمن الإفادة',n1(M.avg),M.avg===null?'':'ساعة',delta(M.avg,P?P.avg:null,{goodUp:false,unit:' ساعة'}),M.avg===null?'':M.avg<=limit?'tg':'tb')}
+     ${kpi('نسبة توفر الخدمة',availNow===null?'—':availNow.toFixed(1),availNow===null?'':'%',delta(availNow,availPrev,{goodUp:true,isPct:true}))}
+   </div>
+   <div class="mini"><span>بانتظار الإفادة <b>${M.pending}</b></span><span class="${M.late?'red':''}">متأخر &gt;${limit}س <b>${M.late}</b></span><span>مُعاد للتوجيه <b>${M.returned}</b></span><span>ملغى <b>${M.cancelled}</b></span></div>
+   <div class="exec"><h3>الملخص التنفيذي</h3>${summary.map(s=>`<p>${s}</p>`).join('')}</div>
+   ${sec('01','توزيع حالات الطلبات',statusItems.length?`الحالة الأكثر: «${statusItems[0].l}» (${statusItems[0].v} من ${M.total}).`:'لا توجد بيانات.',`<div class="g2"><div>${hbars(statusItems.map(x=>({l:x.l,v:x.v,c:x.c})),{colorFn:i=>i.c})}</div><div><h4>أعمار الطلبات بانتظار الإفادة</h4>${hbars(ages,{colorFn:i=>i.late?C.bad:C.blue})}<p class="cap">${M.late?`${M.late} طلب تجاوز مهلة ${limit} ساعة ويحتاج تصعيدًا.`:'لا توجد طلبات متجاوزة للمهلة.'}</p></div></div>`)}`;
+
+  const pathTable=`<table><thead><tr><th class="w">المسار</th><th>الطلبات</th><th>الإفادات</th><th>بانتظار</th><th>متأخر</th><th>متوفر</th><th>غير متوفر</th><th>متوسط/س</th><th>الالتزام</th></tr></thead><tbody>${stats.map(s=>`<tr><td><b>${esc(s.name)}</b></td><td>${s.total}</td><td>${s.replies}</td><td>${s.pending}</td><td class="${s.late?'red':''}">${s.late}</td><td>${s.av}</td><td>${s.un}</td><td>${n1(s.avg)}</td><td class="${statusTone(s.sla)}">${s.sla===null?'—':s.sla.toFixed(1)+'%'}</td></tr>`).join('')||'<tr><td colspan="9" class="empty">لا توجد بيانات</td></tr>'}</tbody></table>`;
+  const page2=sec('02','أداء المسارات',
+    best&&worst&&best!==worst?`أعلى التزام بالمهلة: ${esc(best.name)} (${n1(best.sla)}%) — الأدنى: ${esc(worst.name)} (${n1(worst.sla)}%).`:best?`التزام ${esc(best.name)} بالمهلة ${n1(best.sla)}%.`:'لا توجد إفادات قابلة للقياس في الفترة.',
+    `<div class="g2"><div><h4>حجم الطلبات</h4>${hbars(stats.map(s=>({l:s.name,v:s.total})))}</div><div><h4>متوسط زمن الإفادة (ساعة) — الخط الأحمر = ${limit} ساعة</h4>${hbars([...stats].filter(s=>s.avg!==null).sort((a,b)=>b.avg-a.avg).map(s=>({l:s.name,v:+s.avg.toFixed(1)})),{colorFn:i=>i.v>limit?C.bad:C.good,max:Math.max(limit*1.25,...stats.map(s=>s.avg||0))})}</div></div>${pathTable}`);
+
+  const reasonList=(data,den)=>data.length?hbars(data.map(([k,n])=>({l:k,v:n})),{color:C.bad,fmt:v=>`${v} (${pct(v,den)})`}):'<p class="empty">لا توجد حالات ضمن النطاق المحدد.</p>';
+  const matrix=RM?`<h4>أسباب عدم التوفر حسب المسار</h4><table class="mx"><thead><tr><th class="w">المسار</th>${RM.cols.map(c=>`<th>${esc(c)}</th>`).join('')}<th>الإجمالي</th></tr></thead><tbody>${RM.rows.map(r=>`<tr><td><b>${esc(r.name)}</b></td>${r.c.map(n=>`<td class="${n?'':'z'}">${n?`<b>${n}</b> <small>${Math.round(n/r.total*100)}%</small>`:'—'}</td>`).join('')}<td><b>${r.total}</b></td></tr>`).join('')}<tr class="tot"><td>الإجمالي</td>${RM.tot.map(n=>`<td>${n}</td>`).join('')}<td>${RM.total}</td></tr></tbody></table>`:'';
+  const page3=sec('03','أسباب عدم التوفر والإلغاء',unR.length?`السبب الأكثر تكرارًا لعدم التوفر: «${esc(unR[0][0])}» بنسبة ${pct(unR[0][1],M.un)}.`:'لا توجد إفادات «غير متوفر» في الفترة.',
+    `<div class="g2"><div><h4>أسباب عدم التوفر</h4>${reasonList(unR,M.un)}</div><div><h4>أسباب الإلغاء</h4>${caR.length?hbars(caR.map(([k,n])=>({l:k,v:n})),{color:C.gray}):'<p class="empty">لا توجد طلبات ملغاة.</p>'}</div></div>${matrix}`);
+
+  const page4=H?(()=>{const hs=H.hstats,sum=k=>hs.reduce((a,x)=>a+x[k],0),sent=sum('total'),set=sum('set'),fail=sum('failed'),wd=sum('withdrawn'),open=sum('open'),lt=sum('late');
+    const fr=Object.entries(H.fr||{}).sort((a,b)=>b[1]-a[1]);
+    const rated=hs.filter(x=>x.total).map(x=>({...x,rate:x.set/x.total*100})).sort((a,b)=>b.rate-a.rate);
+    return sec('04','أداء المستشفيات في إعطاء المواعيد',rated.length?`أعلى نسبة مواعيد: ${esc(rated[0].name)} (${rated[0].rate.toFixed(0)}%)${rated.length>1?` — الأدنى: ${esc(rated[rated.length-1].name)} (${rated[rated.length-1].rate.toFixed(0)}%)`:''}.`:'لا توجد إحالات للمستشفيات في الفترة.',
+      `<div class="mini"><span>أُرسل <b>${sent}</b></span><span>تم الموعد <b>${set}</b> (${pct(set,sent)})</span><span class="${fail?'red':''}">تعذّر <b>${fail}</b></span><span>سُحب <b>${wd}</b></span><span class="${lt?'red':''}">بانتظار <b>${open}</b> (متجاوز ${HL}س: ${lt})</span></div>
+       <div class="g2"><div><h4>نسبة تحديد الموعد من المرسل</h4>${hbars(rated.map(x=>({l:x.name,v:+x.rate.toFixed(0)})),{max:100,unit:'%',colorFn:i=>i.v>=80?C.good:i.v>=50?C.watch:C.bad})}</div><div><h4>أسباب تعذّر المواعيد</h4>${fr.length?hbars(fr.map(([k,n])=>({l:k,v:n})),{color:C.bad}):'<p class="empty">لا توجد حالات تعذّر.</p>'}</div></div>
+       <table><thead><tr><th class="w">المستشفى</th><th>أُرسل</th><th>تم الموعد</th><th>تعذّر</th><th>سُحب منه</th><th>بانتظار</th><th>&gt;${HL}س</th><th>متوسط/س</th><th>الالتزام</th></tr></thead><tbody>${hs.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${x.total}</td><td>${x.set}</td><td class="${x.failed?'red':''}">${x.failed}</td><td class="${x.withdrawn?'red':''}">${x.withdrawn}</td><td>${x.open}</td><td class="${x.late?'red':''}">${x.late}</td><td>${x.avg===null?'—':x.avg.toFixed(1)}</td><td class="${statusTone(x.within)}">${x.within===null?'—':x.within.toFixed(0)+'%'}</td></tr>`).join('')}</tbody></table>`);})():'';
+
+  const recSec=sec(H?'05':'04','التوصيات','مبنية مباشرة على نتائج هذا التقرير.',`<ol class="recs">${recs.map(r=>`<li>${r}</li>`).join('')}</ol>`);
+
+  const badgeTxt={pending:'بانتظار الإفادة',available:'متوفر',unavailable:'غير متوفر',cancelled:'ملغى',returned:'مُعاد للتوجيه'};
+  const detail=sec(H?'06':'05','سجل الطلبات',`${M.total} طلبًا · الأحدث أولًا.`,`<table class="dt"><thead><tr><th>رقم الطلب</th><th>التاريخ</th><th>المسار</th><th>الحالة</th><th>الزمن/س</th><th class="w">النتيجة / السبب</th></tr></thead><tbody>${[...rows].sort((a,b)=>b.createdAt-a.createdAt).map(r=>{const late=r.status==='pending'&&now-r.createdAt>limit*3600000;const h=['available','unavailable'].includes(r.status)?M.hour(r):r.status==='pending'?Math.max(0,(now-r.createdAt)/3600000):null;const reason=r.status==='unavailable'?(r.unavailabilityReason||'—'):r.status==='cancelled'?(r.cancelReason||'—'):r.status==='available'?'الخدمة متوفرة':r.status==='returned'?'ليس من اختصاص المسار':'—';return `<tr><td dir="ltr">${esc(r.id)}</td><td dir="ltr">${date(r.createdAt)}</td><td>${esc(r.pathway||'—')}</td><td><span class="pill p-${esc(r.status)}">${esc(badgeTxt[r.status]||r.status)}</span>${late?' <span class="pill p-late">متأخر</span>':''}</td><td class="${late?'red':''}">${n1(h)}</td><td>${esc(reason)}</td></tr>`}).join('')||'<tr><td colspan="6" class="empty">لا توجد طلبات.</td></tr>'}</tbody></table>`);
+
+  const okFont=v=>typeof v==='string'&&/^data:(?:font\/ttf|application\/octet-stream|font\/sfnt|application\/x-font-ttf);base64,[A-Za-z0-9+/=]+$/.test(v)?v:'';
+  const fR=okFont(options.fontReg), fB=okFont(options.fontBold);
+  return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>تقرير أداء طلبات العلاج - ${esc((options.to||date(now)).replaceAll('/','-'))}</title><style>
+${fR?`@font-face{font-family:"Janna LT";src:url("${fR}") format("truetype");font-weight:400}`:''}
+${fB?`@font-face{font-family:"Janna LT";src:url("${fB}") format("truetype");font-weight:700}`:''}
+@page{size:A4 portrait;margin:12mm 11mm 15mm;@bottom-center{content:"تجمع الحدود الشمالية الصحي · بوابة طلبات العلاج  |  " counter(page) " / " counter(pages);font-family:"Janna LT",Tahoma,sans-serif;font-size:8.5px;color:#A09EA4}}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;background:#eef3f7;color:${C.ink};font:12px/1.75 "Janna LT",Tahoma,"Segoe UI",sans-serif}
+main{max-width:860px;margin:18px auto;background:#fff;padding:0 0 26px}
+.toolbar{position:sticky;top:0;z-index:3;background:${C.navy};color:#fff;padding:10px 16px;text-align:center}.toolbar button{background:#fff;color:${C.navy};border:0;border-radius:6px;padding:8px 22px;font:700 14px "Janna LT",Tahoma;cursor:pointer}.toolbar small{display:block;margin-top:4px;opacity:.85}
+.band{position:relative;overflow:hidden;background:${C.navy};color:#fff;padding:22px 30px 24px}.bw{position:absolute;inset:auto 0 -30px 0;width:100%;height:120px;object-fit:cover;opacity:.18}
+.bi{position:relative;display:flex;align-items:center;gap:16px}.bl{height:46px;width:auto}.bt{font-size:24px;font-weight:700;line-height:1.3}.bs{font-size:11px;opacity:.85}
+.tags{display:flex;flex-wrap:wrap;gap:6px;padding:12px 30px 0}.tags span{background:#eaf4fb;color:${C.navy};border-radius:6px;padding:2px 9px;font-size:10px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:14px 30px 0}
+.kpi{border:1px solid #d6e9f5;border-top:3px solid ${C.blue};border-radius:8px;padding:10px 12px;break-inside:avoid}.kpi.tg{border-top-color:${C.good}}.kpi.tw{border-top-color:${C.watch}}.kpi.tb{border-top-color:${C.bad}}
+.kl{font-size:10.5px;color:#5b6b85}.kv{font-size:26px;font-weight:700;color:${C.navy};line-height:1.35}.kv small{font-size:11px;font-weight:400;margin-inline-start:3px;color:#5b6b85}
+.d{display:block;font-size:9.5px}.dg{color:${C.good}}.db{color:${C.bad}}.d0{color:${C.gray}}
+.mini{display:flex;flex-wrap:wrap;gap:6px 18px;padding:10px 30px 0;font-size:11px;color:#5b6b85}.mini b{color:${C.navy};font-size:13px;margin-inline-start:4px}
+.exec{margin:14px 30px 0;background:#f4fafd;border-inline-start:4px solid ${C.blue};border-radius:6px;padding:10px 16px}.exec h3{margin:0 0 4px;color:${C.navy};font-size:14px}.exec p{margin:3px 0;font-size:11.5px}
+.sec{padding:18px 30px 0;break-inside:auto}.sh{display:flex;gap:12px;align-items:flex-start;border-bottom:1px solid #d6e9f5;padding-bottom:8px;margin-bottom:10px;break-after:avoid}
+.sn{background:${C.navy};color:#fff;font-weight:700;border-radius:6px;padding:2px 8px;font-size:12px;margin-top:3px}h2{margin:0;color:${C.navy};font-size:17px}.tk{margin:0;font-size:11.5px;color:${C.ink}}
+h4{margin:8px 0 6px;color:${C.navy};font-size:12px}.cap{font-size:10px;color:#5b6b85;margin:4px 0 0}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:10px;break-inside:avoid}
+.hb-row{display:grid;grid-template-columns:minmax(0,40%) minmax(0,1fr) auto;gap:8px;align-items:center;margin:5px 0;font-size:10.5px;break-inside:avoid}.hb-l{overflow-wrap:anywhere}.hb-t{height:9px;background:#eef3f7;border-radius:3px;overflow:hidden}.hb-t i{display:block;height:100%;border-radius:3px}.hb-v{font-size:10.5px;white-space:nowrap;color:${C.navy}}
+table{width:100%;border-collapse:collapse;font-size:10px;margin-top:6px}thead{display:table-header-group}th{color:#5b6b85;font-weight:700;text-align:center;padding:6px 4px;border-bottom:1.5px solid ${C.navy};font-size:9.5px}td{text-align:center;padding:6px 4px;border-bottom:1px solid #e3edf4;vertical-align:middle}th.w,td:first-child{text-align:right}tr{break-inside:avoid}
+.mx small{color:#5b6b85;font-size:8.5px}.mx td.z{color:#c6ccd4}.tot td{background:#eaf4fb;font-weight:700;color:${C.navy}}
+.red{color:${C.bad}!important;font-weight:700}.tg{color:${C.good};font-weight:700}.tw{color:#a77500;font-weight:700}.tb{color:${C.bad};font-weight:700}.kpi.tg,.kpi.tw,.kpi.tb{color:inherit;font-weight:400}
+.recs{margin:4px 0 0;padding-inline-start:20px}.recs li{margin:5px 0;font-size:11.5px}
+.pill{display:inline-block;border-radius:5px;padding:1px 7px;font-size:9px;font-weight:700;background:#eaf4fb;color:${C.navy}}.p-available{background:#e6f4e6;color:#2b6b2b}.p-unavailable,.p-late{background:#fdeeee;color:#9e2a2a}.p-pending{background:#fff3d6;color:#7a5600}.p-cancelled,.p-returned{background:#f0f1f3;color:#5f6570}
+.dt td:last-child{text-align:right}.empty{color:${C.gray};text-align:center;padding:10px}
+.foot{margin:22px 30px 0;padding-top:10px;border-top:1px solid #d6e9f5;font-size:9.5px;color:#5b6b85;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.pb{break-before:page}
+@media print{body{background:#fff}main{margin:0;max-width:none}.toolbar{display:none}}
+@media(max-width:700px){.kpis{grid-template-columns:1fr 1fr}.g2{grid-template-columns:1fr}.band,.sec,.kpis,.tags,.mini{padding-left:16px;padding-right:16px}.exec,.foot{margin-left:16px;margin-right:16px}}
+</style></head><body><div class="toolbar"><button id="saveReportPdf" type="button">حفظ PDF / طباعة</button><small>اختر «حفظ بتنسيق PDF» من نافذة الطباعة، وألغِ «الرؤوس والتذييلات».</small></div><main>
+${page1}
+<div class="pb"></div>${page2}${page3}
+${H?`<div class="pb"></div>${page4}`:''}
+${recSec}
+<div class="pb"></div>${detail}
+<div class="foot"><span>الإدارة التنفيذية لتقديم الرعاية · تجمع الحدود الشمالية الصحي</span><span>المصدر: بوابة طلبات العلاج · تاريخ الإصدار: ${esc(new Date(now).toLocaleString('ar-SA',{timeZone:'Asia/Riyadh',calendar:'gregory'}))}</span></div>
+</main></body></html>`;
 }
 async function exportReportsPDF(){
   const from=document.getElementById('reportFrom').value,to=document.getElementById('reportTo').value;
   if(from&&to&&from>to){alert('تاريخ البداية يجب أن يسبق تاريخ النهاية.');return;}
-  const rows=reportFilteredRequests().map(r=>({...r,status:AVAILABLE_FAMILY.includes(r.status)?"available":r.status}));
+  const norm=r=>({...r,status:AVAILABLE_FAMILY.includes(r.status)?"available":r.status});
+  const rows=reportFilteredRequests().map(norm);
+  // previous period of equal length (only when both dates are set)
+  let prevRows=null;
+  if(from&&to){
+    const f=new Date(from+"T00:00:00").getTime(), t=new Date(to+"T23:59:59.999").getTime(), len=t-f+1, pw=window.reportSelectedPathway||"all";
+    prevRows=scopedRequests().filter(r=>r.createdAt>=f-len&&r.createdAt<f&&(pw==="all"||r.pathway===pw)).map(norm);
+  }
   const popup=window.open('','_blank');
   if(!popup){alert('يرجى السماح بالنوافذ المنبثقة لهذا الموقع ثم الضغط على تصدير PDF مجددًا.');return;}
+  popup.document.write('<p dir="rtl" style="font-family:Tahoma;padding:30px;color:#15508A">جارٍ تجهيز التقرير...</p>');
+  const toDataUrl=async u=>{try{const b=await (await fetch(u)).blob();return await new Promise(res=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=()=>res('');fr.readAsDataURL(b);});}catch(e){return ''}};
   try{
-    const options={from,to,pathway:window.reportSelectedPathway||'all',now:Date.now(),slaHours:SLA_HOURS,preparedBy:currentUser()?.name||'',hospitals:currentUser()?.role!=='leader'?hospitalStats(reportFilteredRequests()):null,reasonMatrix:reasonMatrix(reportFilteredRequests()),logo:document.querySelector('.login-logo')?.src||''};
+    const [logoWhite,wave,fontReg,fontBold]=await Promise.all([toDataUrl('img/logo-white.png'),toDataUrl('img/wave-white.png'),toDataUrl('fonts/JannaLT-Regular.ttf'),toDataUrl('fonts/JannaLT-Bold.ttf')]);
+    const options={from,to,pathway:window.reportSelectedPathway||'all',now:Date.now(),slaHours:SLA_HOURS,preparedBy:currentUser()?.name||'',
+      hospitals:currentUser()?.role!=='leader'?hospitalStats(reportFilteredRequests()):null,reasonMatrix:reasonMatrix(reportFilteredRequests()),
+      prevRows,logoWhite,wave,fontReg,fontBold,logo:document.querySelector('.login-logo')?.src||'',baseUrl:location.href};
     popup.document.open();popup.document.write(buildPrintableReport(rows,options));popup.document.close();
     const button=popup.document.getElementById('saveReportPdf');button.onclick=()=>popup.print();
     await Promise.all(Array.from(popup.document.images).map(img=>img.decode?img.decode().catch(()=>{}):Promise.resolve()));
-    if(popup.document.fonts?.ready)await popup.document.fonts.ready;
+    if(popup.document.fonts?.ready)await Promise.race([popup.document.fonts.ready,new Promise(r=>setTimeout(r,4000))]);
     if(!popup.closed){popup.focus();popup.print();}
   }catch(error){console.error('PDF export failed:',error);if(!popup.closed)popup.close();alert('تعذر تجهيز التقرير. يرجى إعادة المحاولة.');}
 }
