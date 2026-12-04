@@ -185,6 +185,11 @@ tr.request-overdue>td,.mobile-item.request-overdue,.leader-card.request-overdue{
 #dashboard td .row-actions{flex-wrap:wrap;gap:4px;justify-content:flex-start}
 #dashboard td .request-time{white-space:normal}
 @media(max-width:1280px){.exec-grid{grid-template-columns:1fr!important}}
+
+.reason-matrix th,.reason-matrix td{text-align:center!important;white-space:normal!important;min-width:84px}
+.reason-matrix th:first-child,.reason-matrix td:first-child{text-align:right!important}
+.reason-matrix td.muted0{color:#9aaab5}.reason-matrix small{color:#6b7c88;font-size:11px}
+.reason-matrix tfoot th{background:#eaf4fb!important;color:#15508a!important}
 </style>
 </head>
 <body>
@@ -1055,6 +1060,15 @@ function renderReportPathwayChips(){
   box.innerHTML=[["all","جميع المسارات"],...names.map(n=>[n,n])].map(([v,l])=>`<button type="button" class="pathway-chip" data-pathway="${escapeHtml(v)}" onclick="selectReportPathway(this.dataset.pathway,this)">${escapeHtml(l)}</button>`).join("");
 }
 /* Hospital performance — counted from the audit trail, so a failure/withdrawal stays recorded against its hospital even after the request moves elsewhere */
+/* Unavailability reasons × pathway. Free-text «أخرى» answers (and reasons from older lists) count under «أخرى». */
+function reasonMatrix(rs){
+  const cols=reasons.slice(), other=cols[cols.length-1];
+  const un=rs.filter(r=>r.status==="unavailable");
+  const names=[...new Set(un.map(r=>r.pathway||"غير محدد"))];
+  const rows=names.map(name=>{const a=un.filter(r=>(r.pathway||"غير محدد")===name);const c=cols.map(k=>a.filter(r=>(cols.includes(r.unavailabilityReason)?r.unavailabilityReason:other)===k).length);return {name,c,total:a.length};}).sort((x,y)=>y.total-x.total);
+  const tot=cols.map((_,i)=>rows.reduce((t,r)=>t+r.c[i],0));
+  return {cols,rows,tot,total:un.length};
+}
 function hospitalStats(rs){
   const SEND="إرسال للمستشفى: ", SET="تم إرفاق الموعد — ", FAIL="تعذّر إعطاء موعد — ", WD="سحب من المستشفى: ";
   const names=STATE.hospitals.map(h=>h.name).sort((x,y)=>y.length-x.length);
@@ -1108,6 +1122,7 @@ function renderReports(){
   const maxVol=Math.max(1,...stats.map(x=>x.total));$("volumeChart").innerHTML=stats.length?stats.map(x=>`<div class="bar-row"><span>${escapeHtml(x.name)}</span><div class="bar-track"><div class="bar-fill" style="width:${x.total/maxVol*100}%"></div></div><b>${x.total}</b></div>`).join(""):'<div class="report-empty">لا توجد بيانات</div>';
   const maxResp=Math.max(1,...stats.map(x=>x.avg));$("responseChart").innerHTML=stats.length?stats.map(x=>`<div class="bar-row"><span>${escapeHtml(x.name)}</span><div class="bar-track"><div class="bar-fill ${x.avg>SLA_HOURS?'warn':''}" style="width:${x.avg/maxResp*100}%"></div></div><b>${x.responded?x.avg.toFixed(1)+'س':'—'}</b></div>`).join(""):'<div class="report-empty">لا توجد بيانات</div>';
   const rc={};rs.filter(r=>r.status==="unavailable").forEach(r=>{const k=r.unavailabilityReason||"غير محدد";rc[k]=(rc[k]||0)+1});reasonReport.innerHTML=Object.keys(rc).length?Object.entries(rc).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="reason-row"><span>${escapeHtml(k)}</span><b>${v} <small>(${unavailable?(v/unavailable*100).toFixed(0):0}%)</small></b></div>`).join(""):'<div class="report-empty">لا توجد بيانات.</div>';
+  { const M=reasonMatrix(rs); if(M.rows.length){ reasonReport.innerHTML+=`<h4 style="margin:14px 0 6px">حسب المسار <span class="en">Reasons by pathway</span></h4><div class="table-wrap perf-wrap"><table class="perf-table reason-matrix"><thead><tr><th>المسار</th>${M.cols.map(c=>`<th>${escapeHtml(c)}</th>`).join("")}<th>الإجمالي</th></tr></thead><tbody>${M.rows.map(r=>`<tr><td><b>${escapeHtml(r.name)}</b></td>${r.c.map(n=>`<td class="${n?'':'muted0'}">${n?`<b>${n}</b> <small>(${Math.round(n/r.total*100)}%)</small>`:'—'}</td>`).join("")}<td><b>${r.total}</b></td></tr>`).join("")}</tbody><tfoot><tr><th>الإجمالي</th>${M.tot.map(n=>`<th>${n}</th>`).join("")}<th>${M.total}</th></tr></tfoot></table></div>`; } }
   const cc={};rs.filter(r=>r.status==="cancelled").forEach(r=>{const k=r.cancelReason||"غير محدد";cc[k]=(cc[k]||0)+1});cancelReport.innerHTML=Object.keys(cc).length?Object.entries(cc).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="reason-row"><span>${escapeHtml(k)}</span><b>${v}</b></div>`).join(""):'<div class="report-empty">لا توجد بيانات.</div>';
   const rt={};rs.filter(r=>r.returnedFrom).forEach(r=>{const k=`${r.returnedFrom} ← ${r.status==="returned"?"بانتظار التوجيه":r.pathway}`;rt[k]=(rt[k]||0)+1});
   if($("returnReport")) $("returnReport").innerHTML=Object.keys(rt).length?`<div class="metric-sub" style="margin-bottom:6px">${rs.filter(r=>r.returnedFrom).length} طلب (${rs.length?(rs.filter(r=>r.returnedFrom).length/rs.length*100).toFixed(1):0}%) أُرسل لمسار غير مختص</div>`+Object.entries(rt).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="reason-row"><span>${escapeHtml(k)}</span><b>${v}</b></div>`).join(""):'<div class="report-empty">لا توجد طلبات مُعادة.</div>';
@@ -1412,6 +1427,8 @@ function buildPrintableReport(rows, options){
   const scope=`الفترة: ${esc(period)} &nbsp; | &nbsp; المسار: ${esc(options.pathway==='all'?'جميع المسارات':options.pathway)}<br>إعداد: ${esc(options.preparedBy||'مستخدم المنصة')} &nbsp; | &nbsp; تاريخ التصدير: ${esc(new Date(now).toLocaleString('ar-SA',{timeZone:'Asia/Riyadh',calendar:'gregory'}))}`;
   const invalidTimes=av+un-hours.length;
   const insight=total?`بلغ إجمالي الطلبات <b>${total}</b> طلبًا؛ تمت الإفادة على <b>${av+un}</b> منها (${pct(av+un,total)})، وما زال <b>${pending.length}</b> بانتظار الإفادة، منها <b class="red">${overdue.length}</b> تجاوزت ${limit} ساعة. ${hours.length?`بلغ متوسط الاستجابة <b>${n1(avg)} ساعة</b>، والالتزام بالرد خلال ${limit} ساعة <b>${pct(within,hours.length)}</b>.`:''}`:'لا توجد طلبات مطابقة للفلاتر المختارة.';
+  const RM=options.reasonMatrix;
+  const reasonMatrixPdf=RM&&RM.rows.length?`<h3>أسباب عدم التوفر حسب المسار</h3><table><thead><tr><th>المسار</th>${RM.cols.map(c=>`<th>${esc(c)}</th>`).join('')}<th>الإجمالي</th></tr></thead><tbody>${RM.rows.map(r=>`<tr><td><b>${esc(r.name)}</b></td>${r.c.map(n=>`<td>${n?n+' ('+Math.round(n/r.total*100)+'%)':'—'}</td>`).join('')}<td><b>${r.total}</b></td></tr>`).join('')}<tr><td><b>الإجمالي</b></td>${RM.tot.map(n=>`<td><b>${n}</b></td>`).join('')}<td><b>${RM.total}</b></td></tr></tbody></table>`:'';
   const hosp=options.hospitals&&options.hospitals.hstats&&options.hospitals.hstats.length?options.hospitals:null;
   const hospSection=hosp?(()=>{const H=hosp.hstats,sum=k=>H.reduce((a,x)=>a+x[k],0),sent=sum('total'),set=sum('set'),fail=sum('failed'),wd=sum('withdrawn'),open=sum('open'),lateH=sum('late');
     const fr=Object.entries(hosp.fr||{}).sort((a,b)=>b[1]-a[1]);
@@ -1431,7 +1448,7 @@ function buildPrintableReport(rows, options){
   
   <section class="new-page">${head('02 / أداء المسارات')}<h2>مقارنة أداء المسارات</h2><table><thead><tr><th style="width:20%">المسار</th><th>الطلبات</th><th>الإفادات</th><th>بانتظار</th><th>متأخر</th><th>متوفر</th><th>غير متوفر</th><th>متوسط / س</th><th>الالتزام</th></tr></thead><tbody>${stats.map(s=>`<tr><td><b>${esc(s.name)}</b></td><td>${s.total}</td><td>${s.replies}</td><td>${s.pending}</td><td class="${s.late?'red':''}">${s.late}</td><td>${s.available}</td><td>${s.unavailable}</td><td>${n1(s.avg)}</td><td>${s.sla}</td></tr>`).join('')||'<tr><td colspan="9" class="empty">لا توجد بيانات</td></tr>'}</tbody></table><p class="footnote">الالتزام: نسبة الإفادات خلال ${limit} ساعة من الإفادات ذات التوقيت الصحيح؛ «—» تعني عدم توفر بيانات قابلة للقياس.</p>
   ${Array.from({length:Math.ceil(stats.length/7)},(_,i)=>{const part=stats.slice(i*7,(i+1)*7);return `<div class="two chart-block"><div><h3>حجم الطلبات حسب المسار${i?' (تابع)':''}</h3>${part.map(s=>bar(s.name,s.total,Math.max(1,...stats.map(x=>x.total)),'#239ba8')).join('')}</div><div><h3>متوسط الاستجابة بالساعات${i?' (تابع)':''}</h3>${part.map(s=>bar(s.name,s.avg===null?null:s.avg.toFixed(1),Math.max(1,...stats.map(x=>x.avg||0)),s.avg>limit?'#c34d51':'#23885b',' س')).join('')}</div></div>`}).join('')}
-  ${reasonTable('unavailable','أسباب عدم توفر الخدمة')}${reasonTable('cancelled','أسباب إلغاء الطلبات')}</section>
+  ${reasonTable('unavailable','أسباب عدم توفر الخدمة')}${reasonMatrixPdf}${reasonTable('cancelled','أسباب إلغاء الطلبات')}</section>
   ${hospSection}<section class="new-page">${head((hosp?'04':'03')+' / سجل الطلبات')}<h2>تفاصيل الحالات</h2><p class="footnote">عدد الطلبات: ${total} · الأحدث أولًا · زمن الطلب المفتوح هو المدة منذ الإنشاء، وزمن الطلب المجاب هو المدة حتى الإفادة.</p><table class="detail-table"><thead><tr><th>رقم الطلب</th><th>تاريخ الإنشاء</th><th>المسار</th><th>الحالة</th><th>الزمن / ساعة</th><th>النتيجة / السبب</th></tr></thead><tbody>${[...rows].sort((a,b)=>b.createdAt-a.createdAt).map(r=>{const h=replied(r)?hour(r):r.status==='pending'?Math.max(0,(now-r.createdAt)/3600000):null;const reason=r.status==='unavailable'?(r.unavailabilityReason||'لم يُسجل سبب'):r.status==='cancelled'?(r.cancelReason||'لم يُسجل سبب'):r.status==='available'?'الخدمة متوفرة':'بانتظار الإفادة';return `<tr class="${late(r)?'late-row':''}"><td dir="ltr">${esc(r.id)}</td><td dir="ltr">${date(r.createdAt)}</td><td>${esc(r.pathway||'—')}</td><td>${badge(r)}</td><td class="${late(r)?'red':''}">${n1(h)}</td><td>${esc(reason)}</td></tr>`}).join('')||'<tr><td colspan="6" class="empty">لا توجد طلبات مطابقة للفلاتر المختارة.</td></tr>'}</tbody></table></section>
   </main></body></html>`;
 }
@@ -1442,7 +1459,7 @@ async function exportReportsPDF(){
   const popup=window.open('','_blank');
   if(!popup){alert('يرجى السماح بالنوافذ المنبثقة لهذا الموقع ثم الضغط على تصدير PDF مجددًا.');return;}
   try{
-    const options={from,to,pathway:window.reportSelectedPathway||'all',now:Date.now(),slaHours:SLA_HOURS,preparedBy:currentUser()?.name||'',hospitals:currentUser()?.role!=='leader'?hospitalStats(reportFilteredRequests()):null,logo:document.querySelector('.brand img')?.src||document.querySelector('.login-logo')?.src||''};
+    const options={from,to,pathway:window.reportSelectedPathway||'all',now:Date.now(),slaHours:SLA_HOURS,preparedBy:currentUser()?.name||'',hospitals:currentUser()?.role!=='leader'?hospitalStats(reportFilteredRequests()):null,reasonMatrix:reasonMatrix(reportFilteredRequests()),logo:document.querySelector('.brand img')?.src||document.querySelector('.login-logo')?.src||''};
     popup.document.open();popup.document.write(buildPrintableReport(rows,options));popup.document.close();
     const button=popup.document.getElementById('saveReportPdf');button.onclick=()=>popup.print();
     await Promise.all(Array.from(popup.document.images).map(img=>img.decode?img.decode().catch(()=>{}):Promise.resolve()));
