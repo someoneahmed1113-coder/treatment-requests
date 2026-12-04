@@ -177,6 +177,14 @@ tr.request-overdue>td,.mobile-item.request-overdue,.leader-card.request-overdue{
 @media print{.status-badges .badge,tr.request-overdue>td{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 @media(max-width:850px){.nav{flex-wrap:wrap;overflow:visible}.nav button{flex:1 1 calc(50% - 10px);white-space:normal}}
 
+
+/* dashboard table fits its card — no sideways scrollbar */
+#dashboard .table-wrap{overflow:visible!important}
+#dashboard table{min-width:0!important;width:100%;table-layout:auto}
+#dashboard th,#dashboard td{white-space:normal;padding:10px 8px!important;vertical-align:middle}
+#dashboard td .row-actions{flex-wrap:wrap;gap:4px;justify-content:flex-start}
+#dashboard td .request-time{white-space:normal}
+@media(max-width:1280px){.exec-grid{grid-template-columns:1fr!important}}
 </style>
 </head>
 <body>
@@ -643,15 +651,16 @@ function statusBadges(r){
 function requestTimeHtml(r){
   return `<span class="request-time${isRequestOverdue(r)?' overdue-time':''}">${elapsed(r)}</span>`;
 }
+function fmtDur(h){ return h>=48 ? (h/24).toFixed(1)+" يوم" : h.toFixed(1)+" ساعة"; }
 function elapsed(r){
   if(currentUser()?.role!=="leader" && ["sent_to_hospital","appointment_set","appointment_failed"].includes(r.status) && r.sentAt){
     const e=r.appointmentAt||r.hospitalFailedAt||Date.now(), hh=(e-r.sentAt)/3600000;
-    if(r.status!=="sent_to_hospital") return `${hh.toFixed(1)} ساعة لدى المستشفى`;
-    return hh>HOSPITAL_SLA_HOURS?`متأخر لدى المستشفى ${(hh-HOSPITAL_SLA_HOURS).toFixed(1)} ساعة`:`${hh.toFixed(1)} ساعة لدى المستشفى`;
+    if(r.status!=="sent_to_hospital") return `${fmtDur(hh)} لدى المستشفى`;
+    return hh>HOSPITAL_SLA_HOURS?`متأخر لدى المستشفى ${fmtDur(hh-HOSPITAL_SLA_HOURS)}`:`${fmtDur(hh)} لدى المستشفى`;
   }
   const end=r.responseAt||Date.now(), h=(end-r.createdAt)/3600000;
-  if(r.responseAt) return h.toFixed(1)+" ساعة";
-  return h>SLA_HOURS ? `متأخر ${(h-SLA_HOURS).toFixed(1)} ساعة` : `${h.toFixed(1)} ساعة`;
+  if(r.responseAt) return fmtDur(h);
+  return h>SLA_HOURS ? `متأخر ${fmtDur(h-SLA_HOURS)}` : fmtDur(h);
 }
 function pathwayLeader(name){
   const pw=STATE.pathways.find(p=>p.name===name);
