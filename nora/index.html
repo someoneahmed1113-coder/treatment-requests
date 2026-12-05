@@ -18,6 +18,10 @@ header .wave{position:absolute;inset:auto 0 -50px 0;height:150px;background:url(
 .top img{height:44px;width:auto;display:block}
 h1{margin:18px 0 0;font-size:clamp(40px,7vw,60px);line-height:1.1;font-weight:700}
 .sub{margin:6px 0 0;font-size:16px;color:#dceffa}
+h1 .lat{color:var(--sky);font-size:.6em;margin-inline-start:8px}
+.acr{margin:6px 0 0;font-size:17px;color:#dceffa;text-align:right;letter-spacing:.2px}
+.acr b{color:var(--sky);font-size:1.15em}
+.why{margin:4px 0 10px;font-size:14.5px;color:#fff;background:rgba(255,255,255,.08);border-inline-start:3px solid var(--sky);padding:6px 10px;border-radius:0 6px 6px 0;max-width:640px}
 .sub .en{color:#b9daf0;font-size:13px}
 main{flex:1;width:100%;max-width:1000px;margin:-14px auto 0;padding:0 max(5vw,18px) 30px;position:relative}
 .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
@@ -47,7 +51,9 @@ footer a{color:var(--navy);font-weight:700;direction:ltr;unicode-bidi:isolate}
   <div class="wave" aria-hidden="true"></div>
   <div class="top">
     <img src="../img/logo-white.png" alt="تجمع الحدود الشمالية الصحي — Northern Borders Health Cluster">
-    <h1>نورا</h1>
+    <h1>نورا <span class="lat" dir="ltr">NORA</span></h1>
+    <p class="acr" dir="ltr"><b>N</b>orthern <b>O</b>utside <b>R</b>eferral <b>A</b>ccess</p>
+    <p class="why">سبب التسمية: «نورا» من الأحرف الأولى للعبارة أعلاه، ومعناها: بوابة الحدود الشمالية للإحالات والطلبات الواردة من خارج التجمع.</p>
     <p class="sub">منصة الإحالات والطلبات الطبية — تجمع الحدود الشمالية الصحي<span class="en">Nora — Referrals & medical requests platform, Northern Borders Health Cluster</span></p>
   </div>
 </header>
